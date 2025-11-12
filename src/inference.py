@@ -209,75 +209,82 @@ if __name__ == "__main__":
     
     # Define a function to process a single example
     def process_example(example, index, model_name=None, api_url=None):
-        # Extract image, prompt, and initialization
-        img = example['file_name'] if 'file_name' in example else None
-        prompt = example.get('prompt', 'No prompt available')
-        initialization = example.get('initialization', 'No initialization available')
-        
-        # Save the image to tmp directory with a random string to avoid conflicts
-        image_path = None
-        if img is not None:
-            import uuid
-            import tempfile
-            
-            # Create tmp directory if it doesn't exist
-            tmp_dir = os.path.join('tmp')
-            os.makedirs(tmp_dir, exist_ok=True)
-            
-            # Generate a unique filename with random UUID
-            random_id = str(uuid.uuid4())[:8]
-            image_path = os.path.join(tmp_dir, f'tmp_{index}_{random_id}.png')
-            
-            # If it's a PIL image, save it directly
-            if hasattr(img, 'save'):
-                img.save(image_path)
-                print(f"Image saved to {image_path}")
-            # If it's a numpy array, use matplotlib
-            elif isinstance(img, np.ndarray):
-                plt.figure(figsize=(8, 8))
-                plt.imshow(img, cmap='viridis')
-                plt.axis('off')
-                plt.savefig(image_path, bbox_inches='tight')
-                plt.close()
-                print(f"Image saved to {image_path}")
+        try:
+            # Extract image, prompt, and initialization
+            img = example['file_name'] if 'file_name' in example else None
+            prompt = example.get('prompt', 'No prompt available')
+            initialization = example.get('initialization', 'No initialization available')
+
+            # Save the image to tmp directory with a random string to avoid conflicts
+            image_path = None
+            if img is not None:
+                import uuid
+                import tempfile
+
+                # Create tmp directory if it doesn't exist
+                tmp_dir = os.path.join('tmp')
+                os.makedirs(tmp_dir, exist_ok=True)
+
+                # Generate a unique filename with random UUID
+                random_id = str(uuid.uuid4())[:8]
+                image_path = os.path.join(tmp_dir, f'tmp_{index}_{random_id}.png')
+
+                # If it's a PIL image, save it directly
+                if hasattr(img, 'save'):
+                    img.save(image_path)
+                    print(f"Image saved to {image_path}")
+                # If it's a numpy array, use matplotlib
+                elif isinstance(img, np.ndarray):
+                    plt.figure(figsize=(8, 8))
+                    plt.imshow(img, cmap='viridis')
+                    plt.axis('off')
+                    plt.savefig(image_path, bbox_inches='tight')
+                    plt.close()
+                    print(f"Image saved to {image_path}")
+                else:
+                    print(f"Image type not recognized: {type(img)}")
+                    image_path = None
             else:
-                print(f"Image type not recognized: {type(img)}")
-                image_path = None
-        else:
-            print("No image available in the example")
-        
-        print(f"\nExample {index}:")
-        print(f"Prompt: {prompt}")
-        print(f"Initialization: {initialization}")
-        
-        # If a model is specified, run inference
-        if model_name:
-            from inference_api import generate_response
-            
-            print(f"\nRunning inference with model: {model_name} on example {index}")
-            
-            # Generate response using the inference API
-            response = generate_response(
-                model_name=model_name,
-                prompt_text=prompt,
-                image_path=image_path,
-                api_url=api_url
-            )
-            
-            print(f"\nModel Response for example {index}:")
-            print("=" * 80)
-            print(response)
-            print("=" * 80)
-            
-            # Return the example and response
-            return {
-                "example_index": index,
-                "prompt": prompt,
-                "initialization": initialization,
-                "response": response
-            }
-        
-        return None
+                print("No image available in the example")
+
+            print(f"\nExample {index}:")
+            print(f"Prompt: {prompt}")
+            print(f"Initialization: {initialization}")
+
+            # If a model is specified, run inference
+            if model_name:
+                from inference_api import generate_response
+
+                print(f"\nRunning inference with model: {model_name} on example {index}")
+
+                # Generate response using the inference API
+                response = generate_response(
+                    model_name=model_name,
+                    prompt_text=prompt,
+                    image_path=image_path,
+                    api_url=api_url
+                )
+
+                print(f"\nModel Response for example {index}:")
+                print("=" * 80)
+                print(response)
+                print("=" * 80)
+
+                # Return the example and response
+                return {
+                    "example_index": index,
+                    "prompt": prompt,
+                    "initialization": initialization,
+                    "response": response
+                }
+
+            return None
+
+        except Exception as e:
+            print(f"ERROR processing example {index}: {e}")
+            import traceback
+            traceback.print_exc()
+            return None
     
     if args.model:
         # Create a partial function with fixed arguments
@@ -314,15 +321,27 @@ if __name__ == "__main__":
         pbar.close()
         
         # Filter out None results and sort by example_index to maintain order
+        print(f"\n{'='*80}")
+        print(f"DEBUG: Total results collected: {len(results)}")
+        print(f"DEBUG: Results: {results[:2] if len(results) > 0 else 'empty'}")  # Print first 2 for debugging
+
         examples_data = [r for r in results if r is not None]
+        print(f"DEBUG: Non-None results: {len(examples_data)}")
+
         examples_data.sort(key=lambda x: x["example_index"])
-        
+
         # Save all responses to a single JSON file
         os.makedirs(f"output/{args.subset}", exist_ok=True)
         all_responses_filename = f"output/{args.subset}/{args.model}.json"
+
+        print(f"DEBUG: Saving {len(examples_data)} examples to {all_responses_filename}")
+
         with open(all_responses_filename, 'w') as f:
             json.dump(examples_data, f, indent=2)
-        print(f"All responses saved to {all_responses_filename}")
+
+        print(f"{'='*80}")
+        print(f"✓ All responses saved to {all_responses_filename}")
+        print(f"✓ Total examples saved: {len(examples_data)}")
     else:
         # Process examples sequentially if no model is specified
         for index, example in tqdm(enumerate(dataset[first_split]), total=len(dataset[first_split]), desc="Processing examples"):
